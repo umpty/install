@@ -44,7 +44,12 @@ try {
     Assert-Refused 'refuses a path as version' { & $install -Name 'tool@1.0.0/../../x' }
     Set-Content -Encoding ascii "$env:UMPTY_BIN/foreign.exe" 'mine'
     Assert-Refused 'refuses to overwrite a foreign file' { & $install -Name foreign }
+    Set-Content -Encoding ascii "$env:UMPTY_STATE/missing" 'v1.0.0', 'missing.exe'
+    Assert-Refused 'reports a program that cannot be updated' { & $install -Update }
+    Assert-Equal 'updates the others all the same' (& $install -List | Where-Object { $_ -like 'tool *' }) 'tool v1.1.0'
+    Remove-Item "$env:UMPTY_STATE/missing"
     Assert-Equal 'removes' (& $install -Remove -Name tool) 'tool removed'
+    Assert-Equal 'updates nothing' (& $install -Update) 'nothing is installed'
     Assert-Equal 'leaves nothing behind' (Test-Path "$env:UMPTY_BIN/tool.exe") $false
 } finally {
     Stop-Process $server -ErrorAction SilentlyContinue

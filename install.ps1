@@ -86,6 +86,8 @@ function Install-Program([string] $request) {
             throw "$target exists and was not installed by this script"
         }
     }
+    $before = if ($current) { $current } else { 'none' }
+    Set-Content -Encoding ascii $file (@($before) + $files.Name + $owned)
     foreach ($entry in $files) {
         $target = Join-Path $bin $entry.Name
         Copy-Item -Force $entry.FullName "$target.new"
@@ -96,7 +98,7 @@ function Install-Program([string] $request) {
         if ($old -notin $files.Name) { Remove-File (Join-Path $bin $old) }
     }
     Set-Content -Encoding ascii $file (@($tag) + $files.Name)
-    if ($current) {
+    if ($current -and $current -ne 'none') {
         Write-Output "$program updated from $current to $tag"
     } else {
         Write-Output "$program $tag installed in $bin"
@@ -121,7 +123,7 @@ if ($Remove) {
     return
 }
 if ($Update) {
-    $Name = if (Test-Path $state) { @((Get-ChildItem $state -File).Name) } else { @() }
+    $Name = if (Test-Path $state) { @(Get-ChildItem $state -File | ForEach-Object { $_.Name }) } else { @() }
     if (-not $Name) {
         Write-Output 'nothing is installed'
         return
@@ -138,7 +140,16 @@ try {
     if (Test-Path $bin) {
         Get-ChildItem $bin -Filter '*.old' -File | Remove-Item -Force -ErrorAction SilentlyContinue
     }
-    foreach ($request in $Name) { Install-Program $request }
+    $failed = @()
+    foreach ($request in $Name) {
+        try {
+            Install-Program $request
+        } catch {
+            if (-not $Update) { throw }
+            $failed += "${request}: $($_.Exception.Message)"
+        }
+    }
+    if ($failed) { throw ($failed -join "`n") }
 } finally {
     Remove-Item -Recurse -Force $scratch
 }

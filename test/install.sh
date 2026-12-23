@@ -61,6 +61,19 @@ echo mine > "$UMPTY_BIN/foreign"
 refuse "refuses to overwrite a foreign file" foreign
 expect "keeps the foreign file" "$(cat "$UMPTY_BIN/foreign")" mine
 
+printf 'none\ntool-half\n' > "$XDG_DATA_HOME/umpty/tool-half"
+echo half > "$UMPTY_BIN/tool-half"
+expect "finishes an interrupted installation" "$(run tool-half)" "tool-half v1.1.0 installed in $UMPTY_BIN"
+run --remove tool-half > /dev/null
+
+run tool > /dev/null
+run other@1.0.0 > /dev/null
+printf 'v1.0.0\nmissing\n' > "$XDG_DATA_HOME/umpty/missing"
+echo v1.2.0 > "$work/latest"
+refuse "reports a program that cannot be updated" --update
+expect "updates the others all the same" "$("$UMPTY_BIN/tool")$("$UMPTY_BIN/other")" v1.2.0v1.2.0
+rm "$XDG_DATA_HOME/umpty/missing"
+
 run --remove tool > /dev/null
 expect "removes a program" "$(find "$UMPTY_BIN" -name 'tool*' | wc -l | tr -d ' ')" 0
 expect "leaves no temporary files" "$(find "$UMPTY_BIN" -name '.*' -type f | wc -l | tr -d ' ')" 0

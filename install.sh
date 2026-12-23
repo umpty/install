@@ -124,13 +124,22 @@ install_one() {
       fail "$bin/$program exists and was not installed by this script"
     fi
   done < "$work/programs"
+  {
+    echo "$current"
+    cat "$work/programs"
+    if [ -f "$state/$name" ]; then
+      sed 1d "$state/$name"
+    fi
+  } > "$work/claim"
+  cp "$work/claim" "$state/.$name.new"
+  mv -f "$state/.$name.new" "$state/$name"
   while IFS= read -r program; do
     cp "$work/$archive/$program" "$bin/.$program.new"
     chmod 755 "$bin/.$program.new"
     mv -f "$bin/.$program.new" "$bin/$program"
   done < "$work/programs"
   if [ -f "$state/$name" ]; then
-    sed 1d "$state/$name" | while IFS= read -r program; do
+    sed 1d "$work/claim" | while IFS= read -r program; do
       grep -qxF -- "$program" "$work/programs" || rm -f -- "$bin/$program"
     done
   fi
@@ -185,14 +194,21 @@ main() {
 
   if [ "$1" = --update ]; then
     found=false
+    failed=0
     for file in "$state"/*; do
       if [ -f "$file" ]; then
         found=true
-        install_one "$(basename "$file")"
+        set +e
+        (
+          set -e
+          install_one "$(basename "$file")"
+        )
+        [ $? -eq 0 ] || failed=1
+        set -e
       fi
     done
     [ "$found" = true ] || echo "nothing is installed"
-    exit 0
+    exit "$failed"
   fi
   for name in "$@"; do
     case "$name" in
