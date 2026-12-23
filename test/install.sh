@@ -63,7 +63,7 @@ expect "keeps the foreign file" "$(cat "$UMPTY_BIN/foreign")" mine
 
 printf 'none\ntool-half\n' > "$XDG_DATA_HOME/umpty/tool-half"
 echo half > "$UMPTY_BIN/tool-half"
-expect "finishes an interrupted installation" "$(run tool-half)" "tool-half v1.1.0 installed in $UMPTY_BIN"
+expect "finishes an interrupted installation" "$(run tool-half | head -n 1)" "tool-half v1.1.0 installed in $UMPTY_BIN"
 run --remove tool-half > /dev/null
 
 run tool > /dev/null

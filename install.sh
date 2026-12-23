@@ -203,6 +203,7 @@ main() {
           set -e
           install_one "$(basename "$file")"
         )
+        # shellcheck disable=SC2181 # testing the subshell itself would switch off its set -e
         [ $? -eq 0 ] || failed=1
         set -e
       fi
