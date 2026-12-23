@@ -36,7 +36,7 @@ latest() {
     url=$(curl --proto "=$protocol" --fail --silent --location --retry 3 --output /dev/null --write-out '%{url_effective}' "$base/$1/releases/latest") ||
       return 1
   else
-    url=$(wget --server-response --spider "$base/$1/releases/latest" 2>&1 | sed -n 's/^ *[Ll]ocation: *\([^ ]*\).*/\1/p' | tail -n 1)
+    url=$(wget --server-response --spider "$base/$1/releases/latest" 2>&1 | awk 'tolower($1) == "location:" { url = $2 } END { print url }')
   fi
   case "$url" in
     */releases/tag/v*) echo "${url##*/}" ;;
