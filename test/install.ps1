@@ -40,6 +40,12 @@ try {
     Assert-Refused 'refuses a wrong checksum' { & $install -Name tampered }
     Assert-Equal 'installs nothing after a wrong checksum' (Test-Path "$env:UMPTY_BIN/tampered.exe") $false
     Assert-Refused 'refuses a program without releases' { & $install -Name missing }
+    Assert-Equal 'asks again after a refused connection' (& $install -Name silent) "silent v1.1.0 installed in $env:UMPTY_BIN"
+    foreach ($file in 'latest release', 'checksums', 'archive') {
+        Assert-Refused "takes a 404 for the $file as final" { & $install -Name late }
+    }
+    Assert-Equal 'installs once each of them is there' (& $install -Name late) "late v1.1.0 installed in $env:UMPTY_BIN"
+    & $install -Remove -Name silent, late | Out-Null
     Assert-Refused 'refuses a path as name' { & $install -Name '../tool' }
     Assert-Refused 'refuses a path as version' { & $install -Name 'tool@1.0.0/../../x' }
     Set-Content -Encoding ascii "$env:UMPTY_BIN/foreign.exe" 'mine'

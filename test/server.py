@@ -1,5 +1,6 @@
 import hashlib
 import io
+import socket
 import sys
 import tarfile
 import zipfile
@@ -7,6 +8,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 LATEST = Path(sys.argv[2])
+# Never listens, so that Windows refuses every connection to its port.
+REFUSING = socket.socket()
+REFUSING.bind(("127.0.0.1", 0))
+ASKED: set[str] = set()
 
 
 def program(tag: str, windows: bool) -> bytes:
@@ -60,15 +65,18 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         parts = self.path.strip("/").split("/")
         name = parts[0]
+        first = self.path not in ASKED
+        ASKED.add(self.path)
         if name == "missing":
             self.send_error(404)
-        elif parts[1:] == ["releases", "latest"]:
-            self.send_response(302)
-            self.send_header("Location", f"/{name}/releases/tag/{LATEST.read_text().strip()}")
-            self.send_header("Content-Length", "0")
-            self.end_headers()
         elif parts[1:3] == ["releases", "tag"]:
             self.answer(b"release page")
+        elif name == "late" and first:
+            self.send_error(404)
+        elif name == "silent" and first:
+            self.redirect(f"http://127.0.0.1:{REFUSING.getsockname()[1]}{self.path}")
+        elif parts[1:] == ["releases", "latest"]:
+            self.redirect(f"/{name}/releases/tag/{LATEST.read_text().strip()}")
         elif parts[1:3] == ["releases", "download"] and parts[4] == "checksums.txt":
             tag = parts[3]
             lines = []
@@ -88,6 +96,12 @@ class Handler(BaseHTTPRequestHandler):
             self.send_error(404)
 
     do_HEAD = do_GET
+
+    def redirect(self, address: str) -> None:
+        self.send_response(302)
+        self.send_header("Location", address)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
 
     def answer(self, data: bytes) -> None:
         self.send_response(200)

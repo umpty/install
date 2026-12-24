@@ -19,11 +19,28 @@ function Assert-Name([string] $program) {
     if ($program -cnotmatch '^[a-z][a-z0-9-]*$') { throw "not a program name: $program" }
 }
 
+function Invoke-Request([scriptblock] $ask) {
+    foreach ($pause in 1, 2, 4, 0) {
+        try {
+            return & $ask
+        } catch {
+            # A server that stays silent may answer the next time. What it does answer, such as a 404, is final.
+            $problem = $_.Exception
+            if ($problem.InnerException -is [Net.WebException]) { $problem = $problem.InnerException }
+            $silent = if ($problem -is [Net.WebException]) { -not $problem.Response } else { $problem.GetType().Name -eq 'HttpRequestException' }
+            if (-not $silent -or -not $pause) { throw }
+            Start-Sleep -Seconds $pause
+        }
+    }
+}
+
 function Get-Latest([string] $program) {
-    $request = [System.Net.WebRequest]::Create("$base/$program/releases/latest")
-    $request.UserAgent = 'umpty-install'
-    $response = $request.GetResponse()
-    try { $address = $response.ResponseUri.AbsolutePath } finally { $response.Close() }
+    $address = Invoke-Request {
+        $request = [System.Net.WebRequest]::Create("$base/$program/releases/latest")
+        $request.UserAgent = 'umpty-install'
+        $response = $request.GetResponse()
+        try { $response.ResponseUri.AbsolutePath } finally { $response.Close() }
+    }
     if ($address -notmatch '/releases/tag/(v[^/]+)$') { throw "found no release of $program" }
     return $Matches[1]
 }
@@ -70,7 +87,7 @@ function Install-Program([string] $request) {
     $release = "$base/$program/releases/download/$tag"
     $work = Join-Path $scratch $program
     New-Item -ItemType Directory -Force $work, $directory, $state | Out-Null
-    Invoke-WebRequest -UseBasicParsing "$release/checksums.txt" -OutFile "$work/checksums.txt"
+    Invoke-Request { Invoke-WebRequest -UseBasicParsing "$release/checksums.txt" -OutFile "$work/checksums.txt" }
 
     $sums = @{}
     foreach ($line in Get-Content "$work/checksums.txt") {
@@ -84,7 +101,7 @@ function Install-Program([string] $request) {
         }
     }
     if (-not $archive) { throw "$program $tag has no build for this machine" }
-    Invoke-WebRequest -UseBasicParsing "$release/$archive.zip" -OutFile "$work/archive.zip"
+    Invoke-Request { Invoke-WebRequest -UseBasicParsing "$release/$archive.zip" -OutFile "$work/archive.zip" }
     $actual = (Get-FileHash -Algorithm SHA256 "$work/archive.zip").Hash
     if ($actual -ne $sums["$archive.zip"]) { throw "the checksum of $archive.zip does not match" }
     Expand-Archive -Force "$work/archive.zip" "$work/files"
