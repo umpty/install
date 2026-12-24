@@ -40,12 +40,20 @@ try {
     Assert-Refused 'refuses a wrong checksum' { & $install -Name tampered }
     Assert-Equal 'installs nothing after a wrong checksum' (Test-Path "$env:UMPTY_BIN/tampered.exe") $false
     Assert-Refused 'refuses a program without releases' { & $install -Name missing }
+    Assert-Equal 'asks again after a refused connection' (& $install -Name silent) "silent v1.1.0 installed in $env:UMPTY_BIN"
+    foreach ($file in 'latest release', 'checksums', 'archive') {
+        Assert-Refused "takes a 404 for the $file as final" { & $install -Name late }
+    }
+    Assert-Equal 'installs once each of them is there' (& $install -Name late) "late v1.1.0 installed in $env:UMPTY_BIN"
+    & $install -Remove -Name silent, late | Out-Null
     Assert-Refused 'refuses a path as name' { & $install -Name '../tool' }
     Assert-Refused 'refuses a path as version' { & $install -Name 'tool@1.0.0/../../x' }
     Set-Content -Encoding ascii "$env:UMPTY_BIN/foreign.exe" 'mine'
     Assert-Refused 'refuses to overwrite a foreign file' { & $install -Name foreign }
     Set-Content -Encoding ascii "$env:UMPTY_STATE/missing" 'v1.0.0', 'missing.exe'
-    Assert-Refused 'reports a program that cannot be updated' { & $install -Update }
+    $problem = try { & $install -Update | Out-Null; '' } catch { $_.Exception.Message }
+    Assert-Equal 'reports a program that cannot be updated' ($problem -like 'missing: *') $true
+    Assert-Equal 'reports no other program' (@($problem -split "`n" | Where-Object { $_ -notlike 'missing: *' }) -join '; ') ''
     Assert-Equal 'updates the others all the same' (& $install -List | Where-Object { $_ -like 'tool *' }) 'tool v1.1.0'
     Remove-Item "$env:UMPTY_STATE/missing"
     $first = $env:UMPTY_BIN
