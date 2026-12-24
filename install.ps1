@@ -27,6 +27,13 @@ function Get-Latest([string] $program) {
     return $Matches[1]
 }
 
+function Get-Installed([string] $program) {
+    $file = Join-Path $state $program
+    if (-not (Test-Path $file)) { return @{ Tag = $null; Place = $null } }
+    $tag, $place = (Get-Content $file -TotalCount 1) -split ' ', 2
+    return @{ Tag = $tag; Place = $(if ($place) { $place } else { $bin }) }
+}
+
 function Get-Programs([string] $program) {
     $file = Join-Path $state $program
     if (-not (Test-Path $file)) { return @() }
@@ -49,15 +56,19 @@ function Install-Program([string] $request) {
     if ($tag -notmatch '^v[0-9A-Za-z][0-9A-Za-z.+-]*$' -or $tag.Contains('..')) { throw "not a version: $tag" }
 
     $file = Join-Path $state $program
-    $current = if (Test-Path $file) { Get-Content $file -TotalCount 1 } else { $null }
-    if ($current -eq $tag) {
+    $installed = Get-Installed $program
+    $current = $installed.Tag
+    $place = $installed.Place
+    $directory = if ($place -and ($Update -or -not $env:UMPTY_BIN)) { $place } else { $bin }
+    $gone = @(Get-Programs $program | Where-Object { -not (Test-Path (Join-Path $place $_)) })
+    if ($current -eq $tag -and $place -eq $directory -and -not $gone) {
         Write-Output "$program $tag is up to date"
         return
     }
 
     $release = "$base/$program/releases/download/$tag"
     $work = Join-Path $scratch $program
-    New-Item -ItemType Directory -Force $work, $bin, $state | Out-Null
+    New-Item -ItemType Directory -Force $work, $directory, $state | Out-Null
     Invoke-WebRequest -UseBasicParsing "$release/checksums.txt" -OutFile "$work/checksums.txt"
 
     $sums = @{}
@@ -81,33 +92,33 @@ function Install-Program([string] $request) {
     if (-not ($files | Where-Object { $_.Extension -eq '.exe' })) { throw "$archive.zip holds no program" }
     $owned = @(Get-Programs $program)
     foreach ($entry in $files) {
-        $target = Join-Path $bin $entry.Name
-        if ((Test-Path $target) -and $entry.Name -notin $owned) {
+        $target = Join-Path $directory $entry.Name
+        if ((Test-Path $target) -and -not ($place -eq $directory -and $entry.Name -in $owned)) {
             throw "$target exists and was not installed by this script"
         }
     }
     $before = if ($current) { $current } else { 'none' }
-    Set-Content -Encoding ascii $file (@($before) + $files.Name + $owned)
+    Set-Content -Encoding utf8 $file (@("$before $directory") + $files.Name + $owned)
     foreach ($entry in $files) {
-        $target = Join-Path $bin $entry.Name
+        $target = Join-Path $directory $entry.Name
         Copy-Item -Force $entry.FullName "$target.new"
         Remove-File $target
         Move-Item -Force "$target.new" $target
     }
     foreach ($old in $owned) {
-        if ($old -notin $files.Name) { Remove-File (Join-Path $bin $old) }
+        if ($place -ne $directory -or $old -notin $files.Name) { Remove-File (Join-Path $place $old) }
     }
-    Set-Content -Encoding ascii $file (@($tag) + $files.Name)
-    if ($current -and $current -ne 'none') {
+    Set-Content -Encoding utf8 $file (@("$tag $directory") + $files.Name)
+    if ($current -and $current -ne 'none' -and $current -ne $tag) {
         Write-Output "$program updated from $current to $tag"
     } else {
-        Write-Output "$program $tag installed in $bin"
+        Write-Output "$program $tag installed in $directory"
     }
 }
 
 if ($List) {
     if (Test-Path $state) {
-        foreach ($entry in Get-ChildItem $state -File) { Write-Output "$($entry.Name) $(Get-Content $entry.FullName -TotalCount 1)" }
+        foreach ($entry in Get-ChildItem $state -File) { Write-Output "$($entry.Name) $((Get-Installed $entry.Name).Tag)" }
     }
     return
 }
@@ -116,7 +127,8 @@ if ($Remove) {
         Assert-Name $program
         $file = Join-Path $state $program
         if (-not (Test-Path $file)) { throw "$program is not installed" }
-        foreach ($entry in Get-Programs $program) { Remove-File (Join-Path $bin $entry) }
+        $place = (Get-Installed $program).Place
+        foreach ($entry in Get-Programs $program) { Remove-File (Join-Path $place $entry) }
         Remove-Item -Force $file
         Write-Output "$program removed"
     }

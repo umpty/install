@@ -74,6 +74,21 @@ refuse "reports a program that cannot be updated" --update
 expect "updates the others all the same" "$("$UMPTY_BIN/tool")$("$UMPTY_BIN/other")" v1.2.0v1.2.0
 rm "$XDG_DATA_HOME/umpty/missing"
 
+mkdir "$work/elsewhere"
+UMPTY_BIN="$work/elsewhere" run tool > /dev/null
+expect "moves to a directory that is named" "$("$work/elsewhere/tool") $(find "$UMPTY_BIN" -name 'tool' | wc -l | tr -d ' ')" "v1.2.0 0"
+echo v1.3.0 > "$work/latest"
+run --update > /dev/null
+expect "updates where it was installed" "$("$work/elsewhere/tool") $(find "$UMPTY_BIN" -name 'tool' | wc -l | tr -d ' ')" "v1.3.0 0"
+rm "$work/elsewhere/tool"
+(unset UMPTY_BIN && HOME="$work/home" run tool > /dev/null)
+expect "puts back a program that was deleted" "$("$work/elsewhere/tool")" v1.3.0
+(unset UMPTY_BIN && HOME="$work/home" run --remove tool > /dev/null)
+expect "removes where it was installed" "$(find "$work/elsewhere" -type f | wc -l | tr -d ' ')" 0
+run tool > /dev/null
+printf 'v1.3.0\ntool\n' > "$XDG_DATA_HOME/umpty/tool"
+expect "understands the older state" "$(run tool | head -n 1)" "tool v1.3.0 is up to date"
+
 run --remove tool > /dev/null
 expect "removes a program" "$(find "$UMPTY_BIN" -name 'tool*' | wc -l | tr -d ' ')" 0
 expect "leaves no temporary files" "$(find "$UMPTY_BIN" -name '.*' -type f | wc -l | tr -d ' ')" 0

@@ -38,7 +38,7 @@ On Windows replace `-Name <name>` with `-Update`.
 | `--list` | `-List` | Shows what is installed |
 | `--remove <name>` | `-Remove -Name <name>` | Removes a program |
 
-`UMPTY_BIN` changes the directory the programs go to.
+`UMPTY_BIN` changes the directory a program goes to. It is remembered for updates and removal, and installing again with another directory moves the program.
 
 ## Development
 
