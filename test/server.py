@@ -36,6 +36,9 @@ def archive(name: str, tag: str, platform: str) -> bytes:
                 bundle.writestr(f"{top}/{entry}", data)
     else:
         with tarfile.open(fileobj=out, mode="w:gz", format=tarfile.USTAR_FORMAT) as bundle:
+            directory = tarfile.TarInfo(top)
+            directory.type, directory.mode = tarfile.DIRTYPE, 0o755
+            bundle.addfile(directory)
             for entry, (data, mode) in files.items():
                 info = tarfile.TarInfo(f"{top}/{entry}")
                 info.size, info.mode = len(data), mode

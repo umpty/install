@@ -40,19 +40,32 @@ jobs:
       - if: ${{ runner.os == 'Windows' }}
         run: ./test/install.ps1
         shell: powershell
+      - if: ${{ runner.os == 'Linux' }}
+        run: docker run --rm --volume "$PWD:/install" --workdir /install alpine:3.22@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f sh -c 'apk add --no-cache --quiet python3 && sh test/install.sh'
       - if: ${{ runner.os != 'Windows' }}
         run: |
           sh install.sh canary
+          "$HOME/.local/bin/canary"
+          sh install.sh --remove canary
+          curl -fsSL https://raw.githubusercontent.com/umpty/install/main/install.sh | sh -s -- canary
           "$HOME/.local/bin/canary"
       - if: ${{ runner.os == 'Windows' }}
         run: |
           ./install.ps1 -Name canary
           & "$env:LOCALAPPDATA\umpty\bin\canary.exe"
+          ./install.ps1 -Remove -Name canary
+          & ([scriptblock]::Create((irm https://raw.githubusercontent.com/umpty/install/main/install.ps1))) -Name canary
+          & "$env:LOCALAPPDATA\umpty\bin\canary.exe"
+          ./install.ps1 -Remove -Name canary
         shell: pwsh
       - if: ${{ runner.os == 'Windows' }}
         run: |
           ./install.ps1 -Name canary
           & "$env:LOCALAPPDATA\umpty\bin\canary.exe"
+          ./install.ps1 -Remove -Name canary
+          & ([scriptblock]::Create((irm https://raw.githubusercontent.com/umpty/install/main/install.ps1))) -Name canary
+          & "$env:LOCALAPPDATA\umpty\bin\canary.exe"
+          ./install.ps1 -Remove -Name canary
         shell: powershell
   gate:
     if: ${{ always() }}
