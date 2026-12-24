@@ -40,6 +40,20 @@ jobs:
       - if: ${{ runner.os == 'Windows' }}
         run: ./test/install.ps1
         shell: powershell
+      - if: ${{ runner.os != 'Windows' }}
+        run: |
+          sh install.sh canary
+          "$HOME/.local/bin/canary"
+      - if: ${{ runner.os == 'Windows' }}
+        run: |
+          ./install.ps1 -Name canary
+          & "$env:LOCALAPPDATA\umpty\bin\canary.exe"
+        shell: pwsh
+      - if: ${{ runner.os == 'Windows' }}
+        run: |
+          ./install.ps1 -Name canary
+          & "$env:LOCALAPPDATA\umpty\bin\canary.exe"
+        shell: powershell
   gate:
     if: ${{ always() }}
     needs: [repo, test]
