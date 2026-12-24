@@ -87,6 +87,10 @@ expect "puts back a program that was deleted" "$("$work/elsewhere/tool")" v1.3.0
 expect "removes where it was installed" "$(find "$work/elsewhere" -type f | wc -l | tr -d ' ')" 0
 run tool > /dev/null
 printf 'v1.3.0\ntool\n' > "$XDG_DATA_HOME/umpty/tool"
+cd "$work"
+UMPTY_BIN=near/ run other > /dev/null
+(cd / && unset UMPTY_BIN && run --remove other > /dev/null)
+expect "keeps a relative directory where it was" "$(find "$work/near" -type f | wc -l | tr -d ' ')" 0
 expect "understands the older state" "$(run tool | head -n 1)" "tool v1.3.0 is up to date"
 
 run --remove tool > /dev/null

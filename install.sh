@@ -3,6 +3,13 @@ set -eu
 
 base=${UMPTY_BASE:-https://github.com/umpty}
 bin=${UMPTY_BIN:-$HOME/.local/bin}
+while [ "${bin%/}" != "$bin" ] && [ "$bin" != / ]; do
+  bin=${bin%/}
+done
+case "$bin" in
+  /*) ;;
+  *) bin=$PWD/$bin ;;
+esac
 state=${XDG_DATA_HOME:-$HOME/.local/share}/umpty
 protocol=${base%%:*}
 
