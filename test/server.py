@@ -54,6 +54,9 @@ def platforms() -> list[str]:
 
 
 class Handler(BaseHTTPRequestHandler):
+    # HTTP/1.0 closes after every answer without saying so, and PowerShell 7 sends its next request on that connection.
+    protocol_version = "HTTP/1.1"
+
     def do_GET(self) -> None:
         parts = self.path.strip("/").split("/")
         name = parts[0]
