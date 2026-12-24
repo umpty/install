@@ -45,7 +45,9 @@ try {
     Set-Content -Encoding ascii "$env:UMPTY_BIN/foreign.exe" 'mine'
     Assert-Refused 'refuses to overwrite a foreign file' { & $install -Name foreign }
     Set-Content -Encoding ascii "$env:UMPTY_STATE/missing" 'v1.0.0', 'missing.exe'
-    Assert-Refused 'reports a program that cannot be updated' { & $install -Update }
+    $problem = try { & $install -Update | Out-Null; '' } catch { $_.Exception.Message }
+    Assert-Equal 'reports a program that cannot be updated' ($problem -like 'missing: *') $true
+    Assert-Equal 'reports no other program' (@($problem -split "`n" | Where-Object { $_ -notlike 'missing: *' }) -join '; ') ''
     Assert-Equal 'updates the others all the same' (& $install -List | Where-Object { $_ -like 'tool *' }) 'tool v1.1.0'
     Remove-Item "$env:UMPTY_STATE/missing"
     $first = $env:UMPTY_BIN
