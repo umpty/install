@@ -12,6 +12,7 @@ $ProgressPreference = 'SilentlyContinue'
 $base = if ($env:UMPTY_BASE) { $env:UMPTY_BASE } else { 'https://github.com/umpty' }
 $root = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'umpty'
 $bin = if ($env:UMPTY_BIN) { $env:UMPTY_BIN } else { Join-Path $root 'bin' }
+$bin = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($bin).TrimEnd('\', '/')
 $state = if ($env:UMPTY_STATE) { $env:UMPTY_STATE } else { Join-Path $root 'state' }
 
 function Assert-Name([string] $program) {
@@ -30,14 +31,14 @@ function Get-Latest([string] $program) {
 function Get-Installed([string] $program) {
     $file = Join-Path $state $program
     if (-not (Test-Path $file)) { return @{ Tag = $null; Place = $null } }
-    $tag, $place = (Get-Content $file -TotalCount 1) -split ' ', 2
+    $tag, $place = (Get-Content -Encoding utf8 $file -TotalCount 1) -split ' ', 2
     return @{ Tag = $tag; Place = $(if ($place) { $place } else { $bin }) }
 }
 
 function Get-Programs([string] $program) {
     $file = Join-Path $state $program
     if (-not (Test-Path $file)) { return @() }
-    return @(Get-Content $file | Select-Object -Skip 1)
+    return @(Get-Content -Encoding utf8 $file | Select-Object -Skip 1)
 }
 
 function Remove-File([string] $path) {
