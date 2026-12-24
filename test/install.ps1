@@ -48,6 +48,22 @@ try {
     Assert-Refused 'reports a program that cannot be updated' { & $install -Update }
     Assert-Equal 'updates the others all the same' (& $install -List | Where-Object { $_ -like 'tool *' }) 'tool v1.1.0'
     Remove-Item "$env:UMPTY_STATE/missing"
+    $first = $env:UMPTY_BIN
+    $env:UMPTY_BIN = "$work/elsewhere"
+    Assert-Equal 'moves to a directory that is named' (& $install -Name tool) "tool v1.1.0 installed in $work/elsewhere"
+    Assert-Equal 'leaves the first directory' (Test-Path "$first/tool.exe") $false
+    $env:UMPTY_BIN = $first
+    Set-Content -Encoding ascii "$work/latest" 'v1.2.0'
+    & $install -Update | Out-Null
+    Assert-Equal 'updates where it was installed' ((Test-Path "$work/elsewhere/tool.exe") -and -not (Test-Path "$first/tool.exe")) $true
+    Remove-Item "$work/elsewhere/tool.exe"
+    & $install -Update | Out-Null
+    Assert-Equal 'puts back a program that was deleted' (Test-Path "$work/elsewhere/tool.exe") $true
+    Assert-Equal 'removes where it was installed' (& $install -Remove -Name tool) 'tool removed'
+    Assert-Equal 'leaves the named directory empty' @(Get-ChildItem "$work/elsewhere" -Filter '*.exe').Count 0
+    & $install -Name tool | Out-Null
+    Set-Content -Encoding ascii "$env:UMPTY_STATE/tool" 'v1.2.0', 'tool.exe'
+    Assert-Equal 'understands the older state' (& $install -Name tool) 'tool v1.2.0 is up to date'
     Assert-Equal 'removes' (& $install -Remove -Name tool) 'tool removed'
     Assert-Equal 'updates nothing' (& $install -Update) 'nothing is installed'
     Assert-Equal 'leaves nothing behind' (Test-Path "$env:UMPTY_BIN/tool.exe") $false

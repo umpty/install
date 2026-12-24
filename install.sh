@@ -68,6 +68,25 @@ platform() {
   fi
 }
 
+installed() {
+  current=none
+  place=
+  if [ -f "$state/$1" ]; then
+    current=$(sed -n 1p "$state/$1")
+    case "$current" in
+      *" "*) place=${current#* } ;;
+      *) place=$bin ;;
+    esac
+    current=${current%% *}
+  fi
+}
+
+intact() {
+  sed 1d "$state/$1" | while IFS= read -r program; do
+    [ -f "$place/$program" ] || return 1
+  done
+}
+
 owned() {
   [ -f "$state/$1" ] && sed 1d "$state/$1" | grep -qxF -- "$2"
 }
@@ -84,11 +103,12 @@ install_one() {
   case "$tag" in
     v*[!A-Za-z0-9.+-]* | *..*) fail "not a version: $tag" ;;
   esac
-  current=none
-  if [ -f "$state/$name" ]; then
-    current=$(sed -n 1p "$state/$name")
+  installed "$name"
+  target=$place
+  if [ -z "$target" ] || { [ -n "${UMPTY_BIN:-}" ] && [ "$2" = install ]; }; then
+    target=$bin
   fi
-  if [ "$current" = "$tag" ]; then
+  if [ "$current" = "$tag" ] && [ "$place" = "$target" ] && intact "$name"; then
     echo "$name $tag is up to date"
     return
   fi
@@ -110,8 +130,8 @@ install_one() {
   [ "$(digest "$work/archive.tar.gz")" = "$expected" ] || fail "the checksum of $archive.tar.gz does not match"
   tar -xzf "$work/archive.tar.gz" -C "$work" "$archive"
 
-  mkdir -p "$bin" "$state"
-  echo "$tag" > "$work/state"
+  mkdir -p "$target" "$state"
+  echo "$tag $target" > "$work/state"
   for file in "$work/$archive"/*; do
     if [ -f "$file" ] && [ ! -L "$file" ] && [ -x "$file" ]; then
       basename "$file" >> "$work/state"
@@ -120,33 +140,35 @@ install_one() {
   [ "$(wc -l < "$work/state")" -gt 1 ] || fail "$archive.tar.gz holds no program"
   sed 1d "$work/state" > "$work/programs"
   while IFS= read -r program; do
-    if [ -e "$bin/$program" ] && ! owned "$name" "$program"; then
-      fail "$bin/$program exists and was not installed by this script"
+    if [ -e "$target/$program" ] && ! { [ "$place" = "$target" ] && owned "$name" "$program"; }; then
+      fail "$target/$program exists and was not installed by this script"
     fi
   done < "$work/programs"
   {
-    echo "$current"
+    echo "$current $target"
     cat "$work/programs"
-    if [ -f "$state/$name" ]; then
+    if [ -n "$place" ]; then
       sed 1d "$state/$name"
     fi
   } > "$work/claim"
   cp "$work/claim" "$state/.$name.new"
   mv -f "$state/.$name.new" "$state/$name"
   while IFS= read -r program; do
-    cp "$work/$archive/$program" "$bin/.$program.new"
-    chmod 755 "$bin/.$program.new"
-    mv -f "$bin/.$program.new" "$bin/$program"
+    cp "$work/$archive/$program" "$target/.$program.new"
+    chmod 755 "$target/.$program.new"
+    mv -f "$target/.$program.new" "$target/$program"
   done < "$work/programs"
-  if [ -f "$state/$name" ]; then
+  if [ -n "$place" ]; then
     sed 1d "$work/claim" | while IFS= read -r program; do
-      grep -qxF -- "$program" "$work/programs" || rm -f -- "$bin/$program"
+      if [ "$place" != "$target" ] || ! grep -qxF -- "$program" "$work/programs"; then
+        rm -f -- "$place/$program"
+      fi
     done
   fi
   cp "$work/state" "$state/.$name.new"
   mv -f "$state/.$name.new" "$state/$name"
-  if [ "$current" = none ]; then
-    echo "$name $tag installed in $bin"
+  if [ "$current" = none ] || [ "$current" = "$tag" ]; then
+    echo "$name $tag installed in $target"
   else
     echo "$name updated from $current to $tag"
   fi
@@ -157,8 +179,9 @@ remove_one() {
     "" | *[!a-z0-9-]* | -*) fail "not a program name: $1" ;;
   esac
   [ -f "$state/$1" ] || fail "$1 is not installed"
+  installed "$1"
   sed 1d "$state/$1" | while IFS= read -r program; do
-    rm -f -- "$bin/$program"
+    rm -f -- "$place/$program"
   done
   rm -f -- "$state/$1"
   echo "$1 removed"
@@ -173,7 +196,7 @@ main() {
     -h | --help) usage; exit 0 ;;
     --list)
       for file in "$state"/*; do
-        [ -f "$file" ] && echo "$(basename "$file") $(sed -n 1p "$file")"
+        [ -f "$file" ] && echo "$(basename "$file") $(sed -n '1s/ .*//;1p' "$file")"
       done
       exit 0
       ;;
@@ -201,7 +224,7 @@ main() {
         set +e
         (
           set -e
-          install_one "$(basename "$file")"
+          install_one "$(basename "$file")" update
         )
         # shellcheck disable=SC2181 # testing the subshell itself would switch off its set -e
         [ $? -eq 0 ] || failed=1
@@ -216,11 +239,11 @@ main() {
       -*) usage >&2; exit 2 ;;
     esac
   done
-  for name in "$@"; do install_one "$name"; done
+  for name in "$@"; do install_one "$name" install; done
 
   case ":$PATH:" in
-    *":$bin:"*) ;;
-    *) echo "Add $bin to your PATH to run it by name." ;;
+    *":$target:"*) ;;
+    *) echo "Add $target to your PATH to run it by name." ;;
   esac
 }
 
