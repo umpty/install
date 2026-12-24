@@ -12,6 +12,8 @@ LATEST = Path(sys.argv[2])
 REFUSING = socket.socket()
 REFUSING.bind(("127.0.0.1", 0))
 ASKED: set[str] = set()
+# A name from this list goes into a header, never the text of a request.
+PROGRAMS = {name: name for name in ("tool", "other", "tool-half", "tampered", "foreign", "silent", "late")}
 
 
 def program(tag: str, windows: bool) -> bytes:
@@ -67,17 +69,17 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:
         parts = self.path.strip("/").split("/")
-        name = parts[0]
+        name = PROGRAMS.get(parts[0])
         first = self.path not in ASKED
         ASKED.add(self.path)
-        if name == "missing":
+        if name is None:
             self.send_error(404)
         elif parts[1:3] == ["releases", "tag"]:
             self.answer(b"release page")
         elif name == "late" and first:
             self.send_error(404)
         elif name == "silent" and first:
-            self.redirect(f"http://127.0.0.1:{REFUSING.getsockname()[1]}{self.path}")
+            self.redirect(f"http://127.0.0.1:{REFUSING.getsockname()[1]}/")
         elif parts[1:] == ["releases", "latest"]:
             self.redirect(f"/{name}/releases/tag/{LATEST.read_text().strip()}")
         elif parts[1:3] == ["releases", "download"] and parts[4] == "checksums.txt":
