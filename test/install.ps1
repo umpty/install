@@ -6,7 +6,7 @@ New-Item -ItemType Directory $work | Out-Null
 Set-Content -Encoding ascii "$work/latest" 'v1.0.0'
 $server = Start-Process python -ArgumentList "`"$here/test/server.py`"", 18425, "`"$work/latest`"" -PassThru -NoNewWindow
 $env:UMPTY_BASE = 'http://127.0.0.1:18425'
-$env:UMPTY_BIN = "$work/bin dir"
+$env:UMPTY_BIN = (Join-Path $work "bin dir")
 $env:UMPTY_STATE = "$work/state"
 $install = "$here/install.ps1"
 
@@ -49,8 +49,8 @@ try {
     Assert-Equal 'updates the others all the same' (& $install -List | Where-Object { $_ -like 'tool *' }) 'tool v1.1.0'
     Remove-Item "$env:UMPTY_STATE/missing"
     $first = $env:UMPTY_BIN
-    $env:UMPTY_BIN = "$work/elsewhere"
-    Assert-Equal 'moves to a directory that is named' (& $install -Name tool) "tool v1.1.0 installed in $work/elsewhere"
+    $env:UMPTY_BIN = Join-Path $work "elsewhere"
+    Assert-Equal 'moves to a directory that is named' (& $install -Name tool) "tool v1.1.0 installed in $env:UMPTY_BIN"
     Assert-Equal 'leaves the first directory' (Test-Path "$first/tool.exe") $false
     $env:UMPTY_BIN = $first
     Set-Content -Encoding ascii "$work/latest" 'v1.2.0'
